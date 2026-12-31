@@ -1,0 +1,102 @@
+
+pipeline {
+
+    // Run the pipeline on any available Jenkins agent.
+    agent any
+
+    options {
+
+        // Add timestamps to Jenkins console logs.
+        timestamps()
+
+        // Prevent concurrent builds of this pipeline.
+        disableConcurrentBuilds()
+
+        // Stop the pipeline if it exceeds 30 minutes.
+        timeout(time: 30, unit: 'MINUTES')
+
+        // Disable automatic checkout because we perform checkout explicitly.
+        skipDefaultCheckout(true)
+    }
+
+    stages {
+
+        stage('Checkout') {
+            steps {
+
+                // Fetch source code from the GitHub branch configured in Jenkins.
+                checkout scm
+            }
+        }
+
+        stage('Build and Test') {
+            steps {
+
+                // Clean previous build output, compile source code,
+                // execute JUnit tests, package the JAR,
+                // generate JaCoCo reports and verify coverage threshold.
+                sh 'mvn -B -ntp clean verify'
+            }
+        }
+
+        stage('SonarQube Analysis') {
+            steps {
+
+                // Inject SonarQube server URL and authentication
+                // configured under Manage Jenkins -> System.
+                withSonarQubeEnv('SonarQube') {
+
+                    // Execute SonarScanner for Maven.
+                    // JaCoCo XML report is imported using the property
+                    // configured in pom.xml.
+                    sh '''
+                        mvn -B -ntp \
+                        org.sonarsource.scanner.maven:sonar-maven-plugin:5.0.0.4389:sonar \
+                        -Dsonar.projectKey=Maven-DevSecOps-Demo
+                    '''
+                }
+            }
+        }
+
+        stage('Quality Gate') {
+            steps {
+
+                // Wait for SonarQube to evaluate the uploaded analysis.
+                // The SonarQube webhook sends the result back to Jenkins.
+                timeout(time: 10, unit: 'MINUTES') {
+
+                    // Fail the pipeline if the configured Quality Gate fails.
+                    waitForQualityGate abortPipeline: true
+                }
+            }
+        }
+    }
+
+    post {
+
+        // Run these actions regardless of build success or failure.
+        always {
+
+            // Publish JUnit test results in Jenkins.
+            junit(
+                testResults: 'target/surefire-reports/*.xml',
+                allowEmptyResults: true
+            )
+
+            // Archive generated JAR and JaCoCo reports.
+            archiveArtifacts(
+                artifacts: 'target/*.jar,target/site/jacoco/**',
+                allowEmptyArchive: true,
+                fingerprint: true
+            )
+        }
+
+        success {
+            echo 'Build, tests, SonarQube analysis and Quality Gate passed.'
+        }
+
+        failure {
+            echo 'Pipeline failed. Check the failed stage and console logs.'
+        }
+    }
+}
