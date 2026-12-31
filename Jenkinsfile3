@@ -1,0 +1,102 @@
+pipeline {
+    agent any
+
+    environment {
+        DOCKERHUB_REPOSITORY = 'snehalshinde11/maven-devsecops-demo'
+    }
+
+    stages {
+
+        stage('Checkout') {
+            steps {
+                checkout scm
+            }
+        }
+
+        stage('Build and Test') {
+            steps {
+                sh 'mvn -B -ntp clean verify'
+            }
+        }
+
+        stage('SonarQube Analysis') {
+            steps {
+                withSonarQubeEnv('SonarQube') {
+                    sh '''
+                        mvn -B -ntp \
+                        org.sonarsource.scanner.maven:sonar-maven-plugin:5.0.0.4389:sonar \
+                        -Dsonar.projectKey=Maven-DevSecOps-Demo
+                    '''
+                }
+            }
+        }
+
+        stage('SonarQube Quality Gate') {
+            steps {
+                timeout(time: 10, unit: 'MINUTES') {
+                    waitForQualityGate abortPipeline: true
+                }
+            }
+        }
+
+        stage('Docker Image Build') {
+            steps {
+                sh '''
+                    docker build \
+                    --pull \
+                    -t "$DOCKERHUB_REPOSITORY:$BUILD_NUMBER" \
+                    -t "$DOCKERHUB_REPOSITORY:latest" \
+                    .
+                '''
+            }
+        }
+
+        stage('Docker Hub Push') {
+            steps {
+                withCredentials([
+                    usernamePassword(
+                        credentialsId: 'dockerhub-creds',
+                        usernameVariable: 'DOCKERHUB_USER',
+                        passwordVariable: 'DOCKERHUB_TOKEN'
+                    )
+                ]) {
+                    sh '''
+                        set +x
+
+                        echo "$DOCKERHUB_TOKEN" | docker login \
+                            --username "$DOCKERHUB_USER" \
+                            --password-stdin
+
+                        docker push "$DOCKERHUB_REPOSITORY:$BUILD_NUMBER"
+                        docker push "$DOCKERHUB_REPOSITORY:latest"
+
+                        docker logout
+                    '''
+                }
+            }
+        }
+    }
+
+    post {
+        always {
+            junit(
+                testResults: 'target/surefire-reports/*.xml',
+                allowEmptyResults: true
+            )
+
+            archiveArtifacts(
+                artifacts: 'target/*.jar,target/site/jacoco/**',
+                fingerprint: true,
+                allowEmptyArchive: true
+            )
+        }
+
+        success {
+            echo 'DevSecOps pipeline completed successfully!'
+        }
+
+        failure {
+            echo 'Pipeline failed. Check the stage logs.'
+        }
+    }
+}
