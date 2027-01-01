@@ -25,7 +25,8 @@ pipeline {
                     sh '''
                         mvn -B -ntp \
                         org.sonarsource.scanner.maven:sonar-maven-plugin:5.0.0.4389:sonar \
-                        -Dsonar.projectKey=Maven-DevSecOps-Demo
+                        -Dsonar.projectKey=Maven-DevSecOps-Demo \
+                        -Dsonar.maven.scanAll=true
                     '''
                 }
             }

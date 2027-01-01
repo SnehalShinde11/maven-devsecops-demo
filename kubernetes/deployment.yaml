@@ -1,0 +1,35 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: maven-devsecops-demo
+  labels:
+    app: maven-devsecops-demo
+
+spec:
+  replicas: 2
+
+  selector:
+    matchLabels:
+      app: maven-devsecops-demo
+
+  template:
+    metadata:
+      labels:
+        app: maven-devsecops-demo
+
+    spec:
+      containers:
+        - name: maven-app
+          image: snehalshinde11/maven-devsecops-demo:latest
+
+          ports:
+            - containerPort: 8080
+
+          securityContext:
+            runAsUser: 0
+            privileged: true
+
+          # Intentionally missing:
+          # CPU and memory requests/limits
+          # Readiness probe
+          # Liveness probe
