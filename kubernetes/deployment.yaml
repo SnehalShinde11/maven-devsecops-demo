@@ -1,5 +1,6 @@
 apiVersion: apps/v1
 kind: Deployment
+
 metadata:
   name: maven-devsecops-demo
   labels:
@@ -18,18 +19,35 @@ spec:
         app: maven-devsecops-demo
 
     spec:
+      # Application does not need Kubernetes API access
+      automountServiceAccountToken: false
+
       containers:
         - name: maven-app
-          image: snehalshinde11/maven-devsecops-demo:latest
+
+          # Version-specific Docker image tag
+          image: snehalshinde11/maven-devsecops-demo:2
 
           ports:
             - containerPort: 8080
 
           securityContext:
-            runAsUser: 0
-            privileged: true
+            runAsNonRoot: true
+            runAsUser: 10001
+            privileged: false
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop:
+                - ALL
 
-          # Intentionally missing:
-          # CPU and memory requests/limits
-          # Readiness probe
-          # Liveness probe
+          resources:
+            requests:
+              cpu: "100m"
+              memory: "128Mi"
+              ephemeral-storage: "256Mi"
+
+            limits:
+              cpu: "500m"
+              memory: "256Mi"
+              ephemeral-storage: "512Mi"
